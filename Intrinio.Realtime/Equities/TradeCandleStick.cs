@@ -11,14 +11,14 @@ public class TradeCandleStick : CandleStick, IEquatable<TradeCandleStick>, IComp
         get { return _symbol; }
     }
     
-    public TradeCandleStick(string symbol, UInt32 volume, double price, double openTimestamp, double closeTimestamp, IntervalType interval, double tradeTime)
-        : base(volume, price, openTimestamp, closeTimestamp, interval, tradeTime)
+    public TradeCandleStick(string symbol, UInt32 volume, double price, double openTimestamp, double closeTimestamp, IntervalType interval, double tradeTime, bool useVolumeWeightedAverage)
+        : base(volume, price, openTimestamp, closeTimestamp, interval, tradeTime, useVolumeWeightedAverage)
     {
         _symbol = symbol;
     }
     
-    public TradeCandleStick(string symbol, UInt32 volume, double high, double low, double closePrice, double openPrice, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount)
-        : base(volume, high, low, closePrice, openPrice, openTimestamp, closeTimestamp, firstTimestamp, lastTimestamp, complete, average, change, interval, tradeCount)
+    public TradeCandleStick(string symbol, UInt32 volume, double high, double low, double closePrice, double openPrice, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount, bool useVolumeWeightedAverage)
+        : base(volume, high, low, closePrice, openPrice, openTimestamp, closeTimestamp, firstTimestamp, lastTimestamp, complete, average, change, interval, tradeCount, useVolumeWeightedAverage)
     {
         _symbol = symbol;
     }

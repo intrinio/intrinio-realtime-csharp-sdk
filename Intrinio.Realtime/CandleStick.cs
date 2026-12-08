@@ -35,45 +35,51 @@ public abstract class CandleStick
         get { return _interval; }
     }
 
-    public CandleStick(UInt32 volume, double price, double openTimestamp, double closeTimestamp, IntervalType interval, double eventTime)
+    private readonly bool _useVolumeWeightedAverage;
+
+    public CandleStick(UInt32 volume, double price, double openTimestamp, double closeTimestamp, IntervalType interval, double eventTime, bool useVolumeWeightedAverage)
     {
-        Volume = volume;
-        High = price;
-        Low = price;
-        Close = price;
-        Open = price;
-        _openTimestamp = openTimestamp;
-        _closeTimestamp = closeTimestamp;
-        FirstTimestamp = eventTime;
-        LastTimestamp = eventTime;
-        Complete = false;
-        Average = price;
-        Change = 0.0;
-        _interval = interval;
-        TradeCount = 1U;
+        Volume                    = volume;
+        High                      = price;
+        Low                       = price;
+        Close                     = price;
+        Open                      = price;
+        _openTimestamp            = openTimestamp;
+        _closeTimestamp           = closeTimestamp;
+        FirstTimestamp            = eventTime;
+        LastTimestamp             = eventTime;
+        Complete                  = false;
+        Average                   = price;
+        Change                    = 0.0;
+        _interval                 = interval;
+        TradeCount                = 1U;
+        _useVolumeWeightedAverage = useVolumeWeightedAverage;
     }
     
-    public CandleStick(UInt32 volume, double high, double low, double closePrice, double openPrice, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount)
+    public CandleStick(UInt32 volume, double high, double low, double closePrice, double openPrice, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount, bool useVolumeWeightedAverage)
     {
-        Volume = volume;
-        High = high;
-        Low = low;
-        Close = closePrice;
-        Open = openPrice;
-        _openTimestamp = openTimestamp;
-        _closeTimestamp = closeTimestamp;
-        FirstTimestamp = firstTimestamp;
-        LastTimestamp = lastTimestamp;
-        Complete = complete;
-        Average = average;
-        Change = change;
-        _interval = interval;
-        TradeCount = tradeCount;
+        Volume                    = volume;
+        High                      = high;
+        Low                       = low;
+        Close                     = closePrice;
+        Open                      = openPrice;
+        _openTimestamp            = openTimestamp;
+        _closeTimestamp           = closeTimestamp;
+        FirstTimestamp            = firstTimestamp;
+        LastTimestamp             = lastTimestamp;
+        Complete                  = complete;
+        Average                   = average;
+        Change                    = change;
+        _interval                 = interval;
+        TradeCount                = tradeCount;
+        _useVolumeWeightedAverage = useVolumeWeightedAverage;
     }
 
     public void Merge(CandleStick candle)
     {
-        Average = ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(candle.Volume) * candle.Average)) / (Convert.ToDouble(Volume + candle.Volume));
+        Average = _useVolumeWeightedAverage
+            ? ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(candle.Volume) * candle.Average)) / (Convert.ToDouble(Volume + candle.Volume))
+            : ((Convert.ToDouble(TradeCount) * Average) + (Convert.ToDouble(candle.TradeCount) * candle.Average)) / (Convert.ToDouble(TradeCount + candle.TradeCount));
         Volume += candle.Volume;
         High = High > candle.High ? High : candle.High;
         Low = Low < candle.Low ? Low : candle.Low;
@@ -87,7 +93,9 @@ public abstract class CandleStick
             
     public void Update(UInt32 volume, double price, double time)
     {
-        Average = ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume));
+        Average = _useVolumeWeightedAverage 
+            ? ((Convert.ToDouble(Volume)     * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume))
+            : ((Convert.ToDouble(TradeCount) * Average) + price) / (Convert.ToDouble(TradeCount + 1));
         Volume += volume;
         High = price > High ? price : High;
         Low = price < Low ? price : Low;

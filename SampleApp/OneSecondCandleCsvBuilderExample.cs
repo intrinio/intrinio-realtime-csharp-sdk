@@ -340,7 +340,7 @@ public static class OneSecondCandleCsvBuilderExample
 		Console.WriteLine("Starting sample app");
 		ParseArgs(args);
 		
-		_candleStickClient = new CandleStickClient(OnTradeCandleStick, OnQuoteCandleStick, IntervalType.OneSecond, false, null, null, GetSourceDelaySeconds(_provider, _isDelayed), false);
+		_candleStickClient = new CandleStickClient(OnTradeCandleStick, OnQuoteCandleStick, IntervalType.OneSecond, false, null, null, GetSourceDelaySeconds(_provider, _isDelayed), false, true);
 		_candleStickClient.Start();
 
 		_apiClient = new SecurityApi();
