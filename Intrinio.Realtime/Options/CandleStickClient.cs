@@ -84,8 +84,8 @@ public class CandleStickClient : ISocketPlugIn
         FetchHistoricalTradeCandleStick getHistoricalTradeCandleStick,
         FetchHistoricalQuoteCandleStick getHistoricalQuoteCandleStick,
         double sourceDelaySeconds,
-        bool useVolumeWeightedAverage,
-        IDataCache? dataCache = null)
+        IDataCache? dataCache = null,
+        bool useVolumeWeightedAverage = true)
     {
         _dataCache = dataCache;
         _useDataCache = _dataCache != null;
