@@ -9,7 +9,7 @@
           For more information, visit https://learn.microsoft.com/dotnet/core/testing/unit-testing-platform-integration-dotnet-test#show-failure-per-test
           -->
         <TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
-        <TargetFrameworks>net9.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
     </PropertyGroup>
 
     <ItemGroup>
