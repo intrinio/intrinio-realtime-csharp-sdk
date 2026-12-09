@@ -87,14 +87,14 @@ public abstract class CandleStick
         Open = FirstTimestamp < candle.FirstTimestamp ? Open : candle.Open;
         FirstTimestamp = candle.FirstTimestamp < FirstTimestamp ? candle.FirstTimestamp : FirstTimestamp;
         LastTimestamp = candle.LastTimestamp > LastTimestamp ? candle.LastTimestamp : LastTimestamp;
-        Change = (Close - Open) / Open;
+        Change = Open > 0D ? (Close - Open) / Open : 0D;
         TradeCount += candle.TradeCount;
     }
             
     public void Update(UInt32 volume, double price, double time)
     {
         Average = _useVolumeWeightedAverage 
-            ? volume == 0 ? Average : ((Convert.ToDouble(Volume)     * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume))
+            ? volume == 0 ? Average : ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume))
             : ((Convert.ToDouble(TradeCount) * Average) + price) / (Convert.ToDouble(TradeCount + 1));
         Volume += volume;
         High = price > High ? price : High;
@@ -103,7 +103,7 @@ public abstract class CandleStick
         Open = time < FirstTimestamp ? price : Open;
         FirstTimestamp = time < FirstTimestamp ? time : FirstTimestamp;
         LastTimestamp = time > LastTimestamp ? time : LastTimestamp;
-        Change = (Close - Open) / Open;
+        Change = Open > 0D ? (Close - Open) / Open : 0D;
         ++TradeCount;
     }
 
