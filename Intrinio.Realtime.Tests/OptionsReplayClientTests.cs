@@ -341,11 +341,122 @@ public sealed class OptionsReplayClientTests
             Assert.AreEqual((ulong)eventCount, stats.SocketDataMessages);
             Assert.AreEqual((ulong)eventCount, stats.EventCount);
             Assert.AreEqual(2_048UL, stats.QueueCapacity);
+            Assert.AreEqual(2_048UL, stats.PriorityQueueCapacity);
         }
         finally
         {
             client.Stop().GetAwaiter().GetResult();
         }
+    }
+
+    [TestMethod]
+    public void UnderlyingJoinReplaysThatRootAndDropsOtherRoots()
+    {
+        string file = WriteFile(
+            Record(TradeEvent(1.0D, 11), 100),
+            Record(QuoteEvent(1.1D, 33, 1.0D, 1), 200),
+            Record(TradeEvent(2.0D, 22, contract: "MSFT__250117C00150000"), 300),
+            Record(QuoteEvent(2.1D, 44, 2.0D, 1, contract: "MSFT__250117C00150000"), 400));
+        Config config = ReplayConfig(numThreads: 1);
+        config.Symbols = new[] { "aapl" };
+        ConcurrentQueue<uint> trades = new();
+        ConcurrentQueue<uint> quotes = new();
+        ReplayClient client = new(
+            trade => trades.Enqueue(trade.Size),
+            quote => quotes.Enqueue(quote.AskSize),
+            null, null, config, new[] { file }, false, false, false, String.Empty);
+        try
+        {
+            client.Start().GetAwaiter().GetResult();
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.GetStats().SocketDataMessages == 4UL,
+                TimeSpan.FromSeconds(3)));
+            Assert.AreEqual(2UL, client.GetStats().EventCount);
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.TradeCount == 1UL && client.QuoteCount == 1UL,
+                TimeSpan.FromSeconds(3)));
+            CollectionAssert.AreEqual(new uint[] { 11 }, trades.ToArray());
+            CollectionAssert.AreEqual(new uint[] { 33 }, quotes.ToArray());
+        }
+        finally
+        {
+            client.Stop().GetAwaiter().GetResult();
+        }
+    }
+
+    [TestMethod]
+    public void TradesOnlyUnderlyingJoinDropsQuotesOnThatRoot()
+    {
+        string file = WriteFile(
+            Record(TradeEvent(1.0D, 11), 100),
+            Record(QuoteEvent(1.1D, 33, 1.0D, 1), 200));
+        Config config = ReplayConfig(numThreads: 1);
+        config.TradesOnly = true;
+        config.Symbols = new[] { "AAPL__" };
+        ReplayClient client = new(_ => { }, _ => { }, null, null, config, new[] { file }, false, false, false,
+            String.Empty);
+        try
+        {
+            client.Start().GetAwaiter().GetResult();
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.GetStats().SocketDataMessages == 2UL,
+                TimeSpan.FromSeconds(3)));
+            Assert.AreEqual(1UL, client.GetStats().EventCount);
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.TradeCount == 1UL, TimeSpan.FromSeconds(3)));
+            Assert.AreEqual(0UL, client.QuoteCount);
+        }
+        finally
+        {
+            client.Stop().GetAwaiter().GetResult();
+        }
+    }
+
+    [TestMethod]
+    public void FullContractJoinDoesNotMatchAnotherContractOnTheSameRoot()
+    {
+        string file = WriteFile(
+            Record(TradeEvent(1.0D, 11), 100),
+            Record(TradeEvent(2.0D, 22, contract: "AAPL__250117P00150000"), 200));
+        Config config = ReplayConfig(numThreads: 1);
+        config.Symbols = new[] { Contract };
+        ConcurrentQueue<uint> trades = new();
+        ReplayClient client = new(trade => trades.Enqueue(trade.Size), null, null, null, config, new[] { file },
+            false, false, false, String.Empty);
+        try
+        {
+            client.Start().GetAwaiter().GetResult();
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.GetStats().SocketDataMessages == 2UL,
+                TimeSpan.FromSeconds(3)));
+            Assert.AreEqual(1UL, client.GetStats().EventCount);
+            Assert.IsTrue(SpinWait.SpinUntil(() => client.TradeCount == 1UL, TimeSpan.FromSeconds(3)));
+            CollectionAssert.AreEqual(new uint[] { 11 }, trades.ToArray());
+        }
+        finally
+        {
+            client.Stop().GetAwaiter().GetResult();
+        }
+    }
+
+    [TestMethod]
+    public void ReplayQueueCapacityFollowsConfigBufferSize()
+    {
+        string file = WriteFile(Record(TradeEvent(1.0D, 1), 100));
+        Config sized = ReplayConfig(numThreads: 1);
+        sized.BufferSize = 4_096;
+        sized.Symbols = new[] { "lobby" };
+        ReplayClient client = new(null, null, null, null, sized, new[] { file }, false, false, false, String.Empty);
+        try
+        {
+            Intrinio.Realtime.ClientStats stats = client.GetStats();
+            Assert.AreEqual(4_096UL, stats.QueueCapacity);
+            Assert.AreEqual(4_096UL, stats.PriorityQueueCapacity);
+        }
+        finally
+        {
+            client.Stop().GetAwaiter().GetResult();
+        }
+
+        Config tooSmall = ReplayConfig(numThreads: 1);
+        tooSmall.BufferSize = 2_047;
+        Assert.ThrowsException<ArgumentException>(() =>
+            new ReplayClient(null, null, null, null, tooSmall, new[] { file }, false, false, false, String.Empty));
     }
 
     [TestMethod]
@@ -501,11 +612,12 @@ public sealed class OptionsReplayClientTests
         byte[]? conditions = null,
         double askAtExecution = 1.1D,
         double bidAtExecution = 1.0D,
-        double underlyingAtExecution = 200.0D)
+        double underlyingAtExecution = 200.0D,
+        string? contract = null)
     {
-        byte[] contract = Encoding.ASCII.GetBytes(Contract);
-        byte[] bytes = Header(MessageType.Trade, 60 + contract.Length, contract);
-        int offset = 3 + contract.Length;
+        byte[] contractBytes = Encoding.ASCII.GetBytes(contract ?? Contract);
+        byte[] bytes = Header(MessageType.Trade, 60 + contractBytes.Length, contractBytes);
+        int offset = 3 + contractBytes.Length;
         bytes[offset] = (byte)'C';
         WriteDouble(bytes, offset + 1, price);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset + 9), size);
@@ -518,11 +630,17 @@ public sealed class OptionsReplayClientTests
         return bytes;
     }
 
-    private static byte[] QuoteEvent(double ask, uint askSize, double bid, uint bidSize, double timestamp = 1.0D)
+    private static byte[] QuoteEvent(
+        double ask,
+        uint askSize,
+        double bid,
+        uint bidSize,
+        double timestamp = 1.0D,
+        string? contract = null)
     {
-        byte[] contract = Encoding.ASCII.GetBytes(Contract);
-        byte[] bytes = Header(MessageType.Quote, 35 + contract.Length, contract);
-        int offset = 3 + contract.Length;
+        byte[] contractBytes = Encoding.ASCII.GetBytes(contract ?? Contract);
+        byte[] bytes = Header(MessageType.Quote, 35 + contractBytes.Length, contractBytes);
+        int offset = 3 + contractBytes.Length;
         WriteDouble(bytes, offset, ask);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset + 8), askSize);
         WriteDouble(bytes, offset + 12, bid);

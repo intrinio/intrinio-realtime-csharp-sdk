@@ -22,7 +22,7 @@ public sealed class ReplayClient : IOptionsWebSocketClient
 {
     private const string LobbyName = "lobby";
     private const string FirehoseName = "$FIREHOSE";
-    private const int QueueCapacity = 2_048;
+    private const int MinimumBufferSize = 2_048;
     private const int EventBufferSize = 256;
     private const byte PriceType = 4;
     private const double PriceScale = 10_000.0D;
@@ -48,7 +48,8 @@ public sealed class ReplayClient : IOptionsWebSocketClient
     private readonly IHttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly CancellationTokenSource _cancellation = new();
-    private readonly BlockingCollection<Tick> _data = new(new ConcurrentQueue<Tick>(), QueueCapacity);
+    private readonly BlockingCollection<Tick> _data;
+    private readonly int _queueCapacity;
     private readonly ConcurrentDictionary<Channel, byte> _channels = new();
     private readonly ConcurrentBag<ISocketPlugIn> _plugIns;
     private readonly Thread[] _workers;
@@ -234,6 +235,9 @@ public sealed class ReplayClient : IOptionsWebSocketClient
         if (_writeToCsv && String.IsNullOrWhiteSpace(_csvFilePath))
             throw new ArgumentException("A CSV file path is required when CSV output is enabled.", nameof(csvFilePath));
 
+        _queueCapacity = _config.BufferSize;
+        _data = new BlockingCollection<Tick>(new ConcurrentQueue<Tick>(), _queueCapacity);
+
         _workers = new Thread[_config.NumThreads];
         for (int i = 0; i < _workers.Length; i++)
         {
@@ -378,10 +382,10 @@ public sealed class ReplayClient : IOptionsWebSocketClient
         0UL,
         unchecked((ulong)_data.Count),
         unchecked((ulong)Interlocked.Read(ref _dataEventCount)),
-        QueueCapacity,
+        unchecked((ulong)_queueCapacity),
         0UL,
         0UL,
-        QueueCapacity,
+        unchecked((ulong)_queueCapacity),
         0UL,
         0UL,
         0UL,
@@ -784,23 +788,51 @@ public sealed class ReplayClient : IOptionsWebSocketClient
 
     private bool ShouldReplay(Tick tick)
     {
-        bool isTrade = tick.MessageType() == MessageType.Trade;
-        string contract = tick.MessageType() switch
+        MessageType type = tick.MessageType();
+        bool isTrade = type == MessageType.Trade;
+        ReadOnlySpan<char> contract = ContractOf(tick, type);
+        foreach (KeyValuePair<Channel, byte> entry in _channels)
         {
-            MessageType.Trade => tick.Trade.Contract,
-            MessageType.Quote => tick.Quote.Contract,
-            MessageType.Refresh => tick.Refresh.Contract,
-            MessageType.UnusualActivity => tick.UnusualActivity.Contract,
-            _ => String.Empty
-        };
+            Channel channel = entry.Key;
+            if (!isTrade && channel.TradesOnly)
+                continue;
+            if (SelectsContract(channel.Ticker, contract))
+                return true;
+        }
 
-        return isTrade
-            ? _channels.ContainsKey(new Channel(LobbyName, true)) ||
-              _channels.ContainsKey(new Channel(LobbyName, false)) ||
-              _channels.ContainsKey(new Channel(contract, true)) ||
-              _channels.ContainsKey(new Channel(contract, false))
-            : _channels.ContainsKey(new Channel(LobbyName, false)) ||
-              _channels.ContainsKey(new Channel(contract, false));
+        return false;
+    }
+
+    private static ReadOnlySpan<char> ContractOf(Tick tick, MessageType type)
+    {
+        switch (type)
+        {
+            case MessageType.Trade:
+                return tick.Trade.Contract;
+            case MessageType.Quote:
+                return tick.Quote.Contract;
+            case MessageType.Refresh:
+                return tick.Refresh.Contract;
+            case MessageType.UnusualActivity:
+                return tick.UnusualActivity.Contract;
+            default:
+                return ReadOnlySpan<char>.Empty;
+        }
+    }
+
+    private static bool SelectsContract(string ticker, ReadOnlySpan<char> contract)
+    {
+        ReadOnlySpan<char> channel = ticker.AsSpan();
+        if (channel.Equals(LobbyName.AsSpan(), StringComparison.Ordinal) ||
+            channel.Equals(contract, StringComparison.Ordinal))
+            return true;
+
+        // OSI roots occupy the first six characters. Anything longer was stored as a specific contract.
+        if (channel.Length is 0 or > 6 || contract.Length < 6)
+            return false;
+
+        ReadOnlySpan<char> root = contract.Slice(0, 6).TrimEnd('_');
+        return channel.TrimEnd('_').Equals(root, StringComparison.Ordinal);
     }
 
     private bool HasConsumer(MessageType type)
@@ -1096,8 +1128,8 @@ public sealed class ReplayClient : IOptionsWebSocketClient
     {
         if (config.NumThreads <= 0)
             throw new ArgumentException("You must specify a valid 'NumThreads'.", nameof(config));
-        if (config.BufferSize < QueueCapacity)
-            throw new ArgumentException($"'BufferSize' must be greater than or equal to {QueueCapacity}.", nameof(config));
+        if (config.BufferSize < MinimumBufferSize)
+            throw new ArgumentException($"'BufferSize' must be greater than or equal to {MinimumBufferSize}.", nameof(config));
     }
 
     private static void ValidateSymbols(string[]? symbols)

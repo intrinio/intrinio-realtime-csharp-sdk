@@ -78,8 +78,8 @@ public abstract class CandleStick
     public void Merge(CandleStick candle)
     {
         Average = _useVolumeWeightedAverage
-            ? ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(candle.Volume) * candle.Average)) / (Convert.ToDouble(Volume + candle.Volume))
-            : ((Convert.ToDouble(TradeCount) * Average) + (Convert.ToDouble(candle.TradeCount) * candle.Average)) / (Convert.ToDouble(TradeCount + candle.TradeCount));
+            ? candle.Volume == 0 ? Average : ((Convert.ToDouble(Volume) * Average) + (Convert.ToDouble(candle.Volume) * candle.Average)) / (Convert.ToDouble(Volume + candle.Volume))
+            : candle.TradeCount == 0 ? Average : ((Convert.ToDouble(TradeCount) * Average) + (Convert.ToDouble(candle.TradeCount) * candle.Average)) / (Convert.ToDouble(TradeCount + candle.TradeCount));
         Volume += candle.Volume;
         High = High > candle.High ? High : candle.High;
         Low = Low < candle.Low ? Low : candle.Low;
@@ -94,7 +94,7 @@ public abstract class CandleStick
     public void Update(UInt32 volume, double price, double time)
     {
         Average = _useVolumeWeightedAverage 
-            ? ((Convert.ToDouble(Volume)     * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume))
+            ? volume == 0 ? Average : ((Convert.ToDouble(Volume)     * Average) + (Convert.ToDouble(volume) * price)) / (Convert.ToDouble(Volume + volume))
             : ((Convert.ToDouble(TradeCount) * Average) + price) / (Convert.ToDouble(TradeCount + 1));
         Volume += volume;
         High = price > High ? price : High;
