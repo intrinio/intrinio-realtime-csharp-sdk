@@ -12,8 +12,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Runtime.CompilerServices;
 
-public delegate TradeCandleStick FetchHistoricalTradeCandleStick(string symbol, double openTimestamp, double closeTimestamp, IntervalType interval);
-public delegate QuoteCandleStick FetchHistoricalQuoteCandleStick(string symbol, double openTimestamp, double closeTimestamp, QuoteType quoteType, IntervalType interval);
+public delegate TradeCandleStick FetchHistoricalTradeCandleStick(string symbol, double openTimestamp, double closeTimestamp, IntervalType interval, bool useVolumeWeightedAverage = true);
+public delegate QuoteCandleStick FetchHistoricalQuoteCandleStick(string symbol, double openTimestamp, double closeTimestamp, QuoteType quoteType, IntervalType interval, bool useVolumeWeightedAverage = true);
 
 public class CandleStickClient : ISocketPlugIn
 {
@@ -225,7 +225,7 @@ public class CandleStickClient : ISocketPlugIn
         {
             try
             {
-                TradeCandleStick historical = GetHistoricalTradeCandleStick(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.Interval);
+                TradeCandleStick historical = GetHistoricalTradeCandleStick(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.Interval, _useVolumeWeightedAverage);
                 if (ReferenceEquals(historical,null))
                     return freshCandle;
                 historical.MarkIncomplete();
@@ -251,7 +251,7 @@ public class CandleStickClient : ISocketPlugIn
         {
             try
             {
-                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.QuoteType, freshCandle.Interval);
+                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.QuoteType, freshCandle.Interval, _useVolumeWeightedAverage);
                 if (ReferenceEquals(historical,null))
                     return freshCandle;
                 historical.MarkIncomplete();
@@ -530,7 +530,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                TradeCandleStick historical = GetHistoricalTradeCandleStick.Invoke(bucket.TradeCandleStick.Symbol, bucket.TradeCandleStick.OpenTimestamp, bucket.TradeCandleStick.CloseTimestamp, bucket.TradeCandleStick.Interval);
+                                TradeCandleStick historical = GetHistoricalTradeCandleStick.Invoke(bucket.TradeCandleStick.Symbol, bucket.TradeCandleStick.OpenTimestamp, bucket.TradeCandleStick.CloseTimestamp, bucket.TradeCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.TradeCandleStick.MarkComplete();
@@ -568,7 +568,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.AskCandleStick.Symbol, bucket.AskCandleStick.OpenTimestamp, bucket.AskCandleStick.CloseTimestamp, bucket.AskCandleStick.QuoteType, bucket.AskCandleStick.Interval);
+                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.AskCandleStick.Symbol, bucket.AskCandleStick.OpenTimestamp, bucket.AskCandleStick.CloseTimestamp, bucket.AskCandleStick.QuoteType, bucket.AskCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.AskCandleStick.MarkComplete();
@@ -607,7 +607,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.BidCandleStick.Symbol, bucket.BidCandleStick.OpenTimestamp, bucket.BidCandleStick.CloseTimestamp, bucket.BidCandleStick.QuoteType, bucket.BidCandleStick.Interval);
+                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.BidCandleStick.Symbol, bucket.BidCandleStick.OpenTimestamp, bucket.BidCandleStick.CloseTimestamp, bucket.BidCandleStick.QuoteType, bucket.BidCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.BidCandleStick.MarkComplete();
