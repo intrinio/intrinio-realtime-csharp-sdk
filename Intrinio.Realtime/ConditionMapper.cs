@@ -5,11 +5,30 @@ public static class ConditionMapper
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static ConditionFlags MapTradeFlagsIex(Intrinio.Realtime.Equities.Trade trade)
     {
-        ConditionFlags flags = ~ConditionFlags.None; //Allow all through for now
-        flags = flags & ~ConditionFlags.OpenConsolidated
-                      & ~ConditionFlags.OpenMarketCenter
-                      & ~ConditionFlags.CloseConsolidated
-                      & ~ConditionFlags.CloseMarketCenter;
+        ConditionFlags flags = ConditionFlags.UpdateHighLowConsolidated
+                              | ConditionFlags.UpdateLastConsolidated
+                              | ConditionFlags.UpdateHighLowMarketCenter
+                              | ConditionFlags.UpdateLastMarketCenter
+                              | ConditionFlags.UpdateVolumeConsolidated
+                              | ConditionFlags.UpdateVolumeMarketCenter;
+
+        // ACTIV sends the IEX sale flags as condition characters.
+        foreach (char c in trade.Condition ?? System.String.Empty)
+        {
+            switch (c)
+            {
+                case 'I':
+                case 'i':
+                case 'T':
+                case 't':
+                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
+                                  & ~ConditionFlags.UpdateLastConsolidated
+                                  & ~ConditionFlags.UpdateHighLowMarketCenter
+                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    break;
+            }
+        }
+
         return flags;
     }
     
@@ -21,13 +40,500 @@ public static class ConditionMapper
     }
     
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    private static ConditionFlags MapTradeFlagsSip(Intrinio.Realtime.Equities.Trade trade)
+    private static ConditionFlags MapTradeFlagsSipCtaA(Intrinio.Realtime.Equities.Trade trade)
+    {
+        string conditions = trade.Condition;
+        if (System.String.IsNullOrWhiteSpace(conditions))
+            conditions = "@"; //CTA uses a blank for a regular sale.
+
+        ConditionFlags flags = ConditionFlags.None;
+        // An ineligible condition takes precedence over any other condition on the trade.
+        ConditionFlags excludedFlags = ConditionFlags.None;
+
+        foreach (char c in conditions)
+        {
+            switch (c)
+            {
+                case '@':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'B': //Average Price Trade
+                case 'b':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'C':
+                case 'c':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'E':
+                case 'e':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'F':
+                case 'f':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'H':
+                case 'h':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'I':
+                case 'i':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'K':
+                case 'k':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'L':
+                case 'l':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'M':
+                case 'm':
+                    flags = flags | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.CloseMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateVolumeConsolidated
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'N':
+                case 'n':
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'O':
+                case 'o':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.OpenConsolidated
+                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'P':
+                case 'p':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'Q':
+                case 'q':
+                    flags = flags | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.OpenMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'R':
+                case 'r':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'T':
+                case 't':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'U':
+                case 'u':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'V':
+                case 'v':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'X':
+                case 'x':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'Z':
+                case 'z':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case '4':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case '5':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.OpenConsolidated;
+                    break;
+                case '6':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.CloseConsolidated;
+                    break;
+                case '7':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case '8': //Reserved
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case '9':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.CloseConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return flags & ~excludedFlags;
+    }
+
+    [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static ConditionFlags MapTradeFlagsSipCtaB(Intrinio.Realtime.Equities.Trade trade)
+    {
+        string conditions = trade.Condition;
+        if (System.String.IsNullOrWhiteSpace(conditions))
+            conditions = "@"; //CTA uses a blank for a regular sale.
+
+        ConditionFlags flags = ConditionFlags.None;
+        // An ineligible condition takes precedence over any other condition on the trade.
+        ConditionFlags excludedFlags = ConditionFlags.None;
+
+        foreach (char c in conditions)
+        {
+            switch (c)
+            {
+                case '@':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'B': //Average Price Trade
+                case 'b':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'C':
+                case 'c':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'E':
+                case 'e':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'F':
+                case 'f':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'H':
+                case 'h':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'I':
+                case 'i':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'K':
+                case 'k':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'L':
+                case 'l':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'M':
+                case 'm':
+                    flags = flags | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.CloseMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateVolumeConsolidated
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'N':
+                case 'n':
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'O':
+                case 'o':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.OpenConsolidated
+                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'P':
+                case 'p':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'Q':
+                case 'q':
+                    flags = flags | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.OpenMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'R':
+                case 'r':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'T':
+                case 't':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'U':
+                case 'u':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'V':
+                case 'v':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case 'X':
+                case 'x':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'Z':
+                case 'z':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case '4':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case '5':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.OpenConsolidated;
+                    break;
+                case '6':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated
+                                  | ConditionFlags.CloseConsolidated;
+                    break;
+                case '7':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case '8': //Reserved
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                case '9':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.CloseConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated
+                                                  | ConditionFlags.OpenMarketCenter;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return flags & ~excludedFlags;
+    }
+
+    [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static ConditionFlags MapTradeFlagsSipUtp(Intrinio.Realtime.Equities.Trade trade)
     {
         if (System.String.IsNullOrWhiteSpace(trade.Condition))
             return ConditionFlags.None;
-        
-        ConditionFlags flags = ConditionFlags.None;
 
+        ConditionFlags flags = ConditionFlags.None;
+        // An ineligible condition takes precedence over any other condition on the trade.
+        ConditionFlags excludedFlags = ConditionFlags.None;
+
+        // UTP reserves E as a placeholder with no defined updates.
         foreach (char c in trade.Condition)
         {
             switch (c)
@@ -58,10 +564,10 @@ public static class ConditionMapper
                 case 'C':
                 case 'c':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'D':
                 case 'd':
@@ -71,9 +577,6 @@ public static class ConditionMapper
                                   | ConditionFlags.UpdateLastMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
                     break;
-                // case 'E':
-                // case 'e':
-                //     break;
                 case 'F':
                 case 'f':
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
@@ -87,28 +590,25 @@ public static class ConditionMapper
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
                                   | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'H':
                 case 'h':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'I':
                 case 'i':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
-                // case 'J':
-                // case 'j':
-                //     break;
                 case 'K':
                 case 'k':
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
@@ -130,16 +630,16 @@ public static class ConditionMapper
                     flags = flags | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.UpdateLastMarketCenter
                                   | ConditionFlags.CloseMarketCenter;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateVolumeConsolidated;
                     break;
                 case 'N':
                 case 'n':
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'O':
                 case 'o':
@@ -155,25 +655,25 @@ public static class ConditionMapper
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
                                   | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'Q':
                 case 'q':
                     flags = flags | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.OpenMarketCenter;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated;
                     break;
                 case 'R':
                 case 'r':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'S':
                 case 's':
@@ -186,34 +686,34 @@ public static class ConditionMapper
                 case 'T':
                 case 't':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'U':
                 case 'u':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'V':
                 case 'v':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'W':
                 case 'w':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case 'X':
                 case 'x':
@@ -236,8 +736,8 @@ public static class ConditionMapper
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
                                   | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case '1':
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
@@ -246,16 +746,12 @@ public static class ConditionMapper
                                   | ConditionFlags.UpdateLastMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
                     break;
-                // case '2':
-                //     break;
-                // case '3':
-                //     break;
                 case '4':
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
                                   | ConditionFlags.UpdateHighLowMarketCenter
                                   | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 case '5':
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
@@ -275,10 +771,10 @@ public static class ConditionMapper
                     break;
                 case '7':
                     flags = flags | ConditionFlags.UpdateVolumeConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated 
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
                     break;
                 // case '8':
                 //     break;
@@ -286,180 +782,239 @@ public static class ConditionMapper
                     flags = flags | ConditionFlags.UpdateHighLowConsolidated
                                   | ConditionFlags.UpdateLastConsolidated
                                   | ConditionFlags.CloseConsolidated;
-                    flags = flags & ~ConditionFlags.UpdateHighLowMarketCenter
-                                  & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter
+                                                  | ConditionFlags.UpdateVolumeConsolidated;
                     break;
                 default:
                     break;
             }
         }
-        
-        return flags;
+
+        return flags & ~excludedFlags;
     }
-    
+
+    [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static ConditionFlags MapTradeFlagsSipOtc(Intrinio.Realtime.Equities.Trade trade)
+    {
+        if (System.String.IsNullOrWhiteSpace(trade.Condition))
+            return ConditionFlags.None;
+
+        ConditionFlags flags = ConditionFlags.None;
+        // An ineligible condition takes precedence over any other condition on the trade.
+        ConditionFlags excludedFlags = ConditionFlags.None;
+
+        // FINRA removed Next Day (N) from TDDS with the move to T+1.
+        foreach (char c in trade.Condition)
+        {
+            switch (c)
+            {
+                case '@':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateLastConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateLastMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    break;
+                case 'C':
+                case 'c':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'I':
+                case 'i':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'P':
+                case 'p':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'R':
+                case 'r':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'T':
+                case 't':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'U':
+                case 'u':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'W':
+                case 'w':
+                    flags = flags | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateHighLowConsolidated
+                                                  | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                case 'Z':
+                case 'z':
+                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
+                                  | ConditionFlags.UpdateHighLowMarketCenter
+                                  | ConditionFlags.UpdateVolumeConsolidated;
+                    excludedFlags = excludedFlags | ConditionFlags.UpdateLastConsolidated
+                                                  | ConditionFlags.UpdateLastMarketCenter;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return flags & ~excludedFlags;
+    }
+
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static ConditionFlags MapQuoteFlagsSip(Intrinio.Realtime.Equities.Quote quote)
     {
         ConditionFlags flags = ~ConditionFlags.None; //Allow all through for now
         return flags;
     }
-    
+
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static ConditionFlags MapTradeFlagsNasdaqBasic(Intrinio.Realtime.Equities.Trade trade)
     {
-        if (System.String.IsNullOrWhiteSpace(trade.Condition))
+        string condition = trade.Condition;
+        if (System.String.IsNullOrWhiteSpace(condition))
             return ConditionFlags.None;
-        
-        ConditionFlags flags = ConditionFlags.None;
-        
-        //Check level 1:
-        if (trade.Condition.Length >= 1)
+
+        const ConditionFlags highLow = ConditionFlags.UpdateHighLowConsolidated | ConditionFlags.UpdateHighLowMarketCenter;
+        const ConditionFlags last = ConditionFlags.UpdateLastConsolidated | ConditionFlags.UpdateLastMarketCenter;
+        const ConditionFlags volume = ConditionFlags.UpdateVolumeConsolidated | ConditionFlags.UpdateVolumeMarketCenter;
+        const ConditionFlags open = ConditionFlags.OpenConsolidated | ConditionFlags.OpenMarketCenter;
+        const ConditionFlags close = ConditionFlags.CloseConsolidated | ConditionFlags.CloseMarketCenter;
+
+        // Intrinio's zero-size end-of-day summary carries the consolidated close.
+        if (condition == "@6 M" && trade.MarketCenter == '!' && trade.Size == 0)
+            return highLow | close;
+
+        ConditionFlags flags = highLow | last | volume;
+
+        // Level 1: Settlement type. Next Day (N) is retired.
+        switch (condition[0])
         {
-            switch (trade.Condition[0]) //Used for Settlement Type information. Allowable values are:
+            case '@':
+                break;
+            case 'C':
+            case 'c':
+            case 'R':
+            case 'r':
+                flags = flags & ~highLow & ~last;
+                break;
+            default:
+                return ConditionFlags.None;
+        }
+
+        // Level 2: Trade-through exemption and auction modifiers.
+        char level2 = condition.Length >= 2 ? condition[1] : ' ';
+        switch (level2)
+        {
+            case '5':
+            case 'O':
+            case 'o':
+                flags = flags | open;
+                break;
+            case '6':
+                flags = flags | close;
+                break;
+            case '4':
+                // Last sale is eligible only for the first regular trade of the day.
+                flags = flags & ~last;
+                break;
+            case '7':
+                flags = flags & ~highLow & ~last;
+                break;
+        }
+
+        // Level 3: Extended hours and late reports.
+        if (condition.Length >= 3)
+        {
+            switch (condition[2])
             {
-                case '@': //Regular Settlement
-                case 'C': //Cash Settlement
-                case 'c': //Cash Settlement
-                case 'R': //Seller Settlement
-                case 'r': //Seller Settlement
-                    flags = flags | ConditionFlags.UpdateHighLowConsolidated
-                                  | ConditionFlags.UpdateLastConsolidated
-                                  | ConditionFlags.UpdateHighLowMarketCenter
-                                  | ConditionFlags.UpdateLastMarketCenter
-                                  | ConditionFlags.UpdateVolumeMarketCenter
-                                  | ConditionFlags.UpdateVolumeConsolidated;
+                case 'T':
+                case 't':
+                case 'U':
+                case 'u':
+                    flags = flags & ~highLow & ~last;
                     break;
-                case 'N': //Next Day Settlement
-                case 'n': //Next Day Settlement
-                    return flags; //ConditionFlags.None
-                    break;
-                default:
-                    return flags; //ConditionFlags.None
+                case 'Z':
+                case 'z':
+                    flags = flags & ~last;
                     break;
             }
         }
-        
-        //Check level 2:
-        if (trade.Condition.Length >= 2)
+
+        // Level 4: Case-sensitive special sale conditions.
+        if (condition.Length >= 4)
         {
-            switch (trade.Condition[1]) //Used for SEC Regulation NMS Trade Through Exemption Codes. Allowable values are:
+            switch (condition[3])
             {
-                case 'F': //Intermarket Sweep
-                case 'f': //Intermarket Sweep
+                case 'H':
+                case 'o':
+                case 'V':
+                case 'W':
+                case 'x':
+                    flags = flags & ~highLow & ~last;
                     break;
-                case '5': //Re-Opening Print
-                case 'O': //Opening Print
-                case 'o': //Opening Print
-                    flags = flags | ConditionFlags.OpenConsolidated
-                                  | ConditionFlags.OpenMarketCenter;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
+                case 'P':
+                    flags = flags & ~last;
                     break;
-                case '4': //Derivative Priced
+                case 'M':
+                    flags = (flags | close) & ~volume;
+                    if (trade.MarketCenter == 'L' || trade.MarketCenter == '2')
+                        flags = flags & ~highLow & ~last;
                     break;
-                case '6': //Closing Print
-                    flags = flags | ConditionFlags.CloseConsolidated
-                                  | ConditionFlags.CloseMarketCenter;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
+                case 'Q':
+                    flags = (flags | open) & ~volume & ~last;
+                    if (trade.MarketCenter == 'L' || trade.MarketCenter == '2')
+                        flags = flags & ~highLow;
                     break;
-                case '7': //Qualified Contingent Trade
-                    flags = flags & ~ConditionFlags.UpdateVolumeConsolidated
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                default:
+                case 'X':
+                    switch (level2)
+                    {
+                        case 'F':
+                        case 'f':
+                        case 'O':
+                        case 'o':
+                        case '4':
+                        case '5':
+                        case '6':
+                            break;
+                        default:
+                            flags = flags & ~highLow & ~last;
+                            break;
+                    }
                     break;
             }
         }
-        
-        //Check level 3:
-        if (trade.Condition.Length >= 3)
-        {
-            switch (trade.Condition[2]) //Used for Extended Hours or Sold Codes. Allowable values are:
-            {
-                case 'T': //Extended Hours Trade
-                case 't': //Extended Hours Trade
-                    flags = flags & ~ConditionFlags.UpdateVolumeConsolidated
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                case 'U': //Extended Hours Trade – Reported Late or Out of Sequence
-                case 'u': //Extended Hours Trade – Reported Late or Out of Sequence
-                    flags = ConditionFlags.None;
-                    break;
-                case 'L': //Sold Last – Reported Late But In Sequence
-                case 'l': //Sold Last – Reported Late But In Sequence
-                    flags = flags & ~ConditionFlags.UpdateVolumeConsolidated
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                case 'Z': //Sold – Out of Sequence
-                case 'z': //Sold – Out of Sequence
-                    flags = ConditionFlags.None;
-                    break;
-                default:
-                    break;
-            }
-        }
-        
-        //Check level 4:
-        if (trade.Condition.Length >= 4)
-        {
-            switch (trade.Condition[3]) //Used for special sale condition codes. Please note that this field is case sensitive. Allowable values are:
-            {
-                case 'A': //Acquisition
-                case 'a': //Acquisition
-                    break;
-                case 'B': //Bunched
-                case 'b': //Bunched
-                    break;
-                case 'D': //Distribution
-                case 'd': //Distribution
-                    break;
-                case 'H': //Price Variation Transaction
-                case 'h': //Price Variation Transaction
-                    flags = flags & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateVolumeConsolidated
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                case 'M': //Nasdaq Official Close Price (NOCP)
-                case 'm': //Nasdaq Official Close Price (NOCP)
-                    flags = flags | ConditionFlags.CloseConsolidated
-                                  | ConditionFlags.CloseMarketCenter;
-                    flags = flags & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeMarketCenter
-                                  & ~ConditionFlags.UpdateVolumeConsolidated;
-                    break;
-                case 'O': //Odd Lot
-                case 'o': //Odd Lot
-                    flags = flags & ~ConditionFlags.UpdateLastMarketCenter
-                                  & ~ConditionFlags.UpdateLastConsolidated
-                                  & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                case 'W': //Averaged Price Trade
-                case 'w': //Averaged Price Trade
-                    flags = flags & ~ConditionFlags.UpdateHighLowConsolidated
-                                  & ~ConditionFlags.UpdateHighLowMarketCenter;
-                    break;
-                default:
-                    break;
-            }
-        }
-        
+
+        if ((flags & highLow) == ConditionFlags.None)
+            flags = flags & ~open & ~close;
+
         return flags;
     }
     
@@ -473,15 +1028,24 @@ public static class ConditionMapper
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static ConditionFlags MapTradeFlagsCboeOne(Intrinio.Realtime.Equities.Trade trade)
     {
-        if (System.String.IsNullOrWhiteSpace(trade.Condition))
-            return ConditionFlags.None;
-        
-        ConditionFlags flags = ConditionFlags.None;
+        // The feed adapter has already translated Cboe's wire flags into this decimal mask.
+        const ConditionFlags supportedFlags = ConditionFlags.UpdateHighLowConsolidated
+                                            | ConditionFlags.UpdateLastConsolidated
+                                            | ConditionFlags.UpdateHighLowMarketCenter
+                                            | ConditionFlags.UpdateLastMarketCenter
+                                            | ConditionFlags.UpdateVolumeConsolidated
+                                            | ConditionFlags.UpdateVolumeMarketCenter
+                                            | ConditionFlags.OpenConsolidated
+                                            | ConditionFlags.OpenMarketCenter
+                                            | ConditionFlags.CloseConsolidated
+                                            | ConditionFlags.CloseMarketCenter;
 
-        if (System.Int32.TryParse(trade.Condition, out int flagsInt))
-            flags = (ConditionFlags)flagsInt;
-        
-        return flags;
+        if (System.Int32.TryParse(trade.Condition, System.Globalization.NumberStyles.Integer,
+                           System.Globalization.CultureInfo.InvariantCulture, out int flagsInt) &&
+            flagsInt >= 0)
+            return (ConditionFlags)flagsInt & supportedFlags;
+
+        return ConditionFlags.None;
     }
     
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
@@ -505,25 +1069,54 @@ public static class ConditionMapper
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static ConditionFlags MapQuoteFlagsEquitiesEdge(Intrinio.Realtime.Equities.Quote quote)
     {
-        if (System.String.IsNullOrWhiteSpace(quote.Condition))
-            return ConditionFlags.None;
-        
-        ConditionFlags flags = ConditionFlags.None;
-
-        if (System.Int32.TryParse(quote.Condition, out int flagsInt))
-            flags = (ConditionFlags)flagsInt;
-        
+        ConditionFlags flags = ~ConditionFlags.None; //Allow all through for now
         return flags;
     }
     
     private static ConditionFlags MapTradeFlagsOpra(Intrinio.Realtime.Options.Trade trade)
     {
-        ConditionFlags flags = ~ConditionFlags.None; //Allow all through for now
-        flags = flags & ~ConditionFlags.OpenConsolidated
-                      & ~ConditionFlags.OpenMarketCenter
-                      & ~ConditionFlags.CloseConsolidated
-                      & ~ConditionFlags.CloseMarketCenter;
-        return flags;
+        const ConditionFlags highLow = ConditionFlags.UpdateHighLowConsolidated | ConditionFlags.UpdateHighLowMarketCenter;
+        const ConditionFlags last = ConditionFlags.UpdateLastConsolidated | ConditionFlags.UpdateLastMarketCenter;
+        const ConditionFlags volume = ConditionFlags.UpdateVolumeConsolidated | ConditionFlags.UpdateVolumeMarketCenter;
+        var qualifiers = trade.Qualifiers;
+
+        // Intrinio carries the numeric sale qualifier in the first byte. The session ID is not carried here.
+        switch (qualifiers[0])
+        {
+            case 1: // Cancel
+            case 3: // Cancel last
+            case 5: // Cancel open
+            case 7: // Cancel only trade
+            case 15: // Legacy cancel stopped trade
+                return ConditionFlags.None;
+            case 2: // Late, out of sequence
+            case 20: // Legacy benchmark. Last sale requires first-trade state.
+                return highLow | volume;
+            case 6: // Late opening trade, out of sequence
+                return highLow | volume | ConditionFlags.OpenMarketCenter;
+            case 8: // Late opening trade, in sequence
+                return highLow | last | volume | ConditionFlags.OpenMarketCenter;
+            case 47: // Multilateral compression
+            case 48: // Extended hours
+                return volume;
+            case 0: // Regular
+            case 4: // Late, in sequence
+            case 9: // Electronic execution
+            case 10: // Reopening
+            case 19: // Intermarket sweep
+            case >= 27 and <= 46: // Auction, cross, floor and complex execution qualifiers
+            case 11: // Legacy replay qualifiers
+            case 12:
+            case 13:
+            case 14:
+            case 16:
+            case 17:
+            case 18:
+            case 24:
+                return highLow | last | volume;
+            default:
+                return ConditionFlags.None;
+        }
     }
     
     [System.Runtime.CompilerServices.MethodImplAttribute(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
@@ -545,12 +1138,14 @@ public static class ConditionMapper
             case Intrinio.Realtime.Equities.SubProvider.IEX:
                 return MapTradeFlagsIex(trade);
                 break;
-            case Intrinio.Realtime.Equities.SubProvider.UTP:
-            case Intrinio.Realtime.Equities.SubProvider.OTC:
-            case Intrinio.Realtime.Equities.SubProvider.CTA_A:    
+            case Intrinio.Realtime.Equities.SubProvider.CTA_A:
+                return MapTradeFlagsSipCtaA(trade);
             case Intrinio.Realtime.Equities.SubProvider.CTA_B:
-                return MapTradeFlagsSip(trade);
-                break;
+                return MapTradeFlagsSipCtaB(trade);
+            case Intrinio.Realtime.Equities.SubProvider.UTP:
+                return MapTradeFlagsSipUtp(trade);
+            case Intrinio.Realtime.Equities.SubProvider.OTC:
+                return MapTradeFlagsSipOtc(trade);
             case Intrinio.Realtime.Equities.SubProvider.NASDAQ_BASIC:
                 return MapTradeFlagsNasdaqBasic(trade);
                 break;

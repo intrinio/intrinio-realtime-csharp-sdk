@@ -17,15 +17,15 @@ public class QuoteCandleStick : CandleStick, IEquatable<QuoteCandleStick>, IComp
         get { return _quoteType; }
     }
     
-    public QuoteCandleStick(string contract, UInt32 volume, double price, QuoteType quoteType, double openTimestamp, double closeTimestamp, IntervalType interval, double quoteTime)
-        :base(volume, price, openTimestamp, closeTimestamp, interval, quoteTime)
+    public QuoteCandleStick(string contract, UInt32 volume, double price, QuoteType quoteType, double openTimestamp, double closeTimestamp, IntervalType interval, double quoteTime, bool useVolumeWeightedAverage)
+        :base(volume, price, openTimestamp, closeTimestamp, interval, quoteTime, useVolumeWeightedAverage)
     {
         _contract = contract;
         _quoteType = quoteType;
     }
     
-    public QuoteCandleStick(string contract, UInt32 volume, double high, double low, double closePrice, double openPrice, QuoteType quoteType, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount)
-        : base(volume, high, low, closePrice, openPrice, openTimestamp, closeTimestamp, firstTimestamp, lastTimestamp, complete, average, change, interval, tradeCount)
+    public QuoteCandleStick(string contract, UInt32 volume, double high, double low, double closePrice, double openPrice, QuoteType quoteType, double openTimestamp, double closeTimestamp, double firstTimestamp, double lastTimestamp, bool complete, double average, double change, IntervalType interval, UInt32 tradeCount, bool useVolumeWeightedAverage)
+        : base(volume, high, low, closePrice, openPrice, openTimestamp, closeTimestamp, firstTimestamp, lastTimestamp, complete, average, change, interval, tradeCount, useVolumeWeightedAverage)
     {
         _contract = contract;
         _quoteType = quoteType;

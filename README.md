@@ -1,5 +1,5 @@
 # intrinio-realtime-dotnet-sdk
-SDK for working with Intrinio's realtime OPRA, IEX, delayed SIP, CBOE One, or NASDAQ Basic prices feeds.  Get a comprehensive view with increased market volume and enjoy minimized exchange and per user fees.
+SDK for working with Intrinio's realtime OPRA, IEX, delayed SIP, CBOE One, NASDAQ Basic, Equities Edge, or Options Edge price feeds.  Get a comprehensive view with increased market volume and enjoy minimized exchange and per user fees.
 
 [Intrinio](https://intrinio.com/) provides real-time stock and option prices via a two-way WebSocket connection. To get started, [subscribe to a real-time equity feed](https://intrinio.com/real-time-multi-exchange), or [subscribe to a real-time options feed](https://intrinio.com/financial-market-data/options-data) and follow the instructions below.
 
@@ -20,7 +20,7 @@ Either use the [Nuget](https://www.nuget.org/packages/IntrinioRealTimeClient) pa
 
 ## Sample Project
 
-For a sample .NET project see: [intrinio-realtime-dotnet-sdk](https://github.com/intrinio/intrinio-realtime-csharp-sdk/blob/master/IntrinioRealTimeSDK/Program.cs)
+For a sample .NET project see: [SampleApp/Program.cs](https://github.com/intrinio/intrinio-realtime-csharp-sdk/blob/master/SampleApp/Program.cs)
 Be sure to update [config.json](https://github.com/intrinio/intrinio-realtime-csharp-sdk/blob/master/SampleApp/config.json)
 
 ## Features
@@ -28,7 +28,7 @@ Be sure to update [config.json](https://github.com/intrinio/intrinio-realtime-cs
 ### Equities
 
 * Receive streaming, real-time pricing (trades, NBBO bid, ask)
-* Subscribe to updates from individual securities, individual contracts, or
+* Subscribe to updates from individual securities
 * Subscribe to updates for all securities (Lobby/Firehose mode)
 * Can automatically create trade and ask/quote candlesticks
 * Replay a specific day (at actual pace or as fast as it loads) while the servers are down, either for testing or fetching missed data.
@@ -47,25 +47,28 @@ Be sure to update [config.json](https://github.com/intrinio/intrinio-realtime-cs
 
 ## Example Usage
 ```csharp
+static EquitiesWebSocketClient client;
+static Timer timer;
+
 static async Task Main(string[] _)
 {
-	Client.Log("Starting sample app");
-	var client = new EquitiesWebSocketClient(OnTrade, OnQuote);
-    //var client = new OptionsWebSocketClient(OnTrade, OnQuote, OnRefresh, OnUnusualActivity);
-    await client.Start();
+	Logging.Log(LogLevel.INFORMATION, "Starting sample app");
+	client = new EquitiesWebSocketClient(OnTrade, OnQuote);
+	//client = new OptionsWebSocketClient(OnTrade, OnQuote, OnRefresh, OnUnusualActivity);
+	await client.Start();
 	timer = new Timer(TimerCallback, client, 10000, 10000);
-	await client.Join(); //Load symbols from config.json
-	//client.Join(new string[] { "AAPL", "GOOG", "MSFT" }, false); //Specify symbols at runtime
-    //client.JoinLobby(true); //Join the lobby instead (don't subscribe to anything else) to get everything.
+	await client.Join(); //Load symbols from config.json. Quote subscription follows Config.TradesOnly.
+	//await client.Join(new string[] { "AAPL", "GOOG", "MSFT" }, null); //Specify symbols at runtime
+	//await client.JoinLobby(null); //Join the lobby instead (don't subscribe to anything else) to get everything.
 	Console.CancelKeyPress += new ConsoleCancelEventHandler(Cancel);
 }
 
 static void Cancel(object sender, ConsoleCancelEventArgs args)
 {
-    Log("Stopping sample app");
-    timer.Dispose();
-    client.Stop();
-    Environment.Exit(0);
+	Logging.Log(LogLevel.INFORMATION, "Stopping sample app");
+	timer.Dispose();
+	client.Stop().Wait();
+	Environment.Exit(0);
 }
 ```
 
@@ -75,7 +78,7 @@ There are thousands of securities and millions of options contracts, each with t
 
 ## Client Statistics and Performance
 
-The client is able to report back various statistics about its performance, including the quantity of various events and if and how much it is falling behind.  The client has two internal buffers - a main buffer and an overflow buffer.  The main buffer will spill into the overflow buffer when the main buffer is full, but if the overflow buffer fills, then messages start to drop until it catches up.  The statistics allow you to see how full both buffers are, as well as how many have spilled into overflow, and how many were dropped altogether.  If your client is dropping messages, you can try to increase buffer size, but the main problem is most likely that you need more processing power (more hardware cores, and more threads configured in your client config). Please see below for recommended hardware requirements.
+The client reports event counts and whether it is falling behind. Socket packets land in a network queue sized by `BufferSize`. When that queue is full, the oldest packet is dropped (`ClientStats.DroppedCount`). Each packet is then split into events and placed on a priority queue. Trades use a queue that does not drop: a worker keeps processing until a trade slot is free (`PriorityQueueTradesFullCheckCount` counts those waits). Quotes use a drop-oldest queue. On the options client, unusual activity and refresh use drop-oldest queues too. `PriorityQueueDroppedCount` counts quote drops. There is no overflow buffer, and `Config` has no `OverflowBufferSize` property. `BufferSize` must be at least 2048. If the client is dropping messages, raise `BufferSize` and `NumThreads`, and keep trade and quote handlers short. The usual limit is processing power (cores and configured threads). Please see below for recommended hardware requirements.
 
 ### Minimum Hardware Requirements - Trades only
 Equities Client:
@@ -113,19 +116,19 @@ type [<Struct>] Trade =
         Symbol : string
         Price : float
         Size : uint32
-        TotalVolume : uint32
         Timestamp : DateTime
         SubProvider: SubProvider
         MarketCenter: char
         Condition: string
+        TotalVolume : uint64
     }
 ```
 
 * **Symbol** - Ticker symbol.
 * **Price** - the price in USD
 * **Size** - the size of the last trade.
-* **TotalVolume** - The number of stocks traded so far today for this symbol.
-* **Timestamp** - a Unix timestamp
+* **TotalVolume** - The number of shares traded so far today for this symbol (`ulong`).
+* **Timestamp** - `DateTime` of the trade.
 * **SubProvider** - Denotes the detailed source within grouped sources.
   *    **`NONE`** - No subtype specified.
   *    **`CTA_A`** - CTA_A in the DELAYED_SIP provider.
@@ -162,7 +165,7 @@ type [<Struct>] Quote =
 * **Symbol** - Ticker symbol.
 * **Price** - the price in USD
 * **Size** - the size of the last ask or bid.
-* **Timestamp** - a Unix timestamp
+* **Timestamp** - `DateTime` of the quote.
 * **SubProvider** - Denotes the detailed source within grouped sources.
   *    **`NONE`** - No subtype specified.
   *    **`CTA_A`** - CTA_A in the DELAYED_SIP provider.
@@ -185,10 +188,10 @@ type Trade
 * **Contract** - Identifier for the options contract.  This includes the ticker symbol, put/call, expiry, and strike price.
 * **Exchange** - Enum identifying the specific exchange through which the trade occurred
 * **Price** - the price in USD
-* **Size** - the size of the last trade in hundreds (each contract is for 100 shares).
-* **TotalVolume** - The number of contracts traded so far today.
-* **Timestamp** - a Unix timestamp (with microsecond precision)
-* **Qualifiers** - a 4-byte tuple: each byte represents one trade qualifier. See list of possible [Trade Qualifiers](#trade-qualifiers), below.
+* **Size** - the number of contracts in the last trade (each standard equity contract is for 100 shares).
+* **TotalVolume** - The number of contracts traded so far today (`ulong`).
+* **Timestamp** - `double` seconds since the Unix epoch. The feed timestamp is nanoseconds; this property divides by 1,000,000,000.
+* **Qualifiers** - `Conditions`, four bytes. Each byte is one trade qualifier. See list of possible [Trade Qualifiers](#option-trade-qualifiers), below.
 * **AskPriceAtExecution** - the best last ask price in USD
 * **BidPriceAtExecution** - the best last bid price in USD
 * **UnderlyingPriceAtExecution** - the price of the underlying security in USD
@@ -355,10 +358,10 @@ type Quote
 
 * **Contract** - Identifier for the options contract.  This includes the ticker symbol, put/call, expiry, and strike price.
 * **AskPrice** - the last best ask price in USD
-* **AskSize** - the last best ask size in hundreds (each contract is for 100 shares).
+* **AskSize** - the last best ask size in contracts (each standard equity contract is for 100 shares).
 * **BidPrice** - the last best bid price in USD
-* **BidSize** - the last best bid size in hundreds (each contract is for 100 shares).
-* **Timestamp** - a Unix timestamp (with microsecond precision)
+* **BidSize** - the last best bid size in contracts (each standard equity contract is for 100 shares).
+* **Timestamp** - `double` seconds since the Unix epoch. The feed timestamp is nanoseconds; this property divides by 1,000,000,000.
 
 
 ### Option Refresh Message
@@ -381,22 +384,22 @@ type UnusualActivity
 ```
 
 * **Contract** - Identifier for the options contract.  This includes the ticker symbol, put/call, expiry, and strike price.
-* **Type** - The type of unusual activity that was detected
-  * **`Block`** - represents an 'block' trade
+* **UnusualActivityType** - The type of unusual activity that was detected (`UAType`)
+  * **`Block`** - represents a block trade
   * **`Sweep`** - represents an intermarket sweep
   * **`Large`** - represents a trade of at least $100,000
-  * **`Unusual Sweep`** - represents an unusually large sweep near market open.
-* **Sentiment** - The sentiment of the unusual activity event
+  * **`UnusualSweep`** - represents an unusually large sweep near market open.
+* **Sentiment** - The sentiment of the unusual activity event (`UASentiment`)
   *    **`Neutral`** -
   *    **`Bullish`** -
   *    **`Bearish`** -
 * **TotalValue** - The total value of the trade in USD. 'Sweeps' and 'blocks' can be comprised of multiple trades. This is the value of the entire event.
 * **TotalSize** - The total size of the trade in number of contracts. 'Sweeps' and 'blocks' can be comprised of multiple trades. This is the total number of contracts exchanged during the event.
 * **AveragePrice** - The average price at which the trade was executed. 'Sweeps' and 'blocks' can be comprised of multiple trades. This is the average trade price for the entire event.
-* **AskPriceAtExecution** - The 'ask' price of the underlying at execution of the trade event.
-* **BidPriceAtExecution** - The 'bid' price of the underlying at execution of the trade event.
-* **UnderlyingPriceAtExecution** - The last trade price of the underlying at execution of the trade event.
-* **Timestamp** - a Unix timestamp (with microsecond precision).
+* **AskPriceAtExecution** - The best ask of this contract at execution.
+* **BidPriceAtExecution** - The best bid of this contract at execution.
+* **UnderlyingPriceAtExecution** - The price of the underlying security at execution.
+* **Timestamp** - `double` seconds since the Unix epoch. The feed timestamp is nanoseconds; this property divides by 1,000,000,000.
 
 ## API Keys
 
@@ -404,51 +407,53 @@ You will receive your Intrinio API Key after [creating an account](https://intri
 
 ## Methods
 
-`EquitiesWebSocketClient client = new EquitiesWebSocketClient(OnTrade, OnQuote);` - Creates a new instance of the Intrinio Real-Time client. The provided actions implement OnTrade and OnQuote, which handle what happens when the associated event happens.
+`EquitiesWebSocketClient client = new EquitiesWebSocketClient(OnTrade, OnQuote);` - Creates a new instance of the Intrinio Real-Time client. The provided actions implement OnTrade and OnQuote, which handle what happens when the associated event happens. `OptionsWebSocketClient` also takes `OnRefresh` and `OnUnusualActivity`.
 * **Parameter** `onTrade`: The Action accepting trades. This function will be invoked when a 'trade' has been received. The trade will be passed as an argument to the callback.
-* **Parameter** `onQuote`: Optional. The Action accepting quotes. This function will be invoked when a 'quote' has been received. The quote will be passed as an argument to the callback. If 'onQuote' is not provided, the client will NOT request to receive quote updates from the server.
+* **Parameter** `onQuote`: Optional. The Action accepting quotes. This function will be invoked when a 'quote' has been received. The quote will be passed as an argument to the callback. Leaving `onQuote` null skips that callback only. The client still requests quotes unless `Config.TradesOnly` is true. Plugins still receive quotes.
 ---------
-`client.Start();` - Initializes and connects the client.
+`await client.Start();` - Connects and authenticates. A failed handshake retries with backoff until the client is ready. `Start` does not throw those failures. If `Stop` runs before the client is ready, `Start` is canceled.
 ---------
-`client.Join(symbols, tradesOnly);` - Joins the given channels. This can be called at any time. The client will automatically register joined channels and establish the proper subscriptions with the WebSocket connection. If no arguments are provided, this function joins channel(s) configured in config.json.
-* **Parameter** `symbols` - Optional. A string representing a single ticker symbol (e.g. "AAPL") or an array of ticker symbols (e.g. ["AAPL", "MSFT", "GOOG"]) to join. You can also use the special symbol, "lobby" to join the firehose channel and recieved updates for all ticker symbols. You must have a valid "firehose" subscription.
-* **Parameter** `tradesOnly` - Optional (default: false). A boolean value indicating whether the server should return trade data only (as opposed to trade and quote data).
+`await client.Join();` joins the symbols in config. `await client.Join(symbol, tradesOnly)` and `await client.Join(symbols, tradesOnly)` join the symbols you pass. This can be called at any time. The client registers the channels and sends the subscriptions on the WebSocket.
+* **Parameter** `symbols` - Required on the overloads that take symbols. A string for one ticker (e.g. "AAPL") or a `string[]` (e.g. new string[] { "AAPL", "MSFT", "GOOG" }). The symbol `"lobby"` joins the firehose and receives every symbol. You must have a valid firehose subscription. Do not also join individual symbols while joined to the lobby. On the equities client, `JoinFirehose` is the same as `JoinLobby`.
+* **Parameter** `tradesOnly` - Required `bool?` on those overloads. `null` is allowed. On `EquitiesWebSocketClient` and `OptionsWebSocketClient` the join message uses `Config.TradesOnly` and does not use this argument. Set `Config.TradesOnly` to true for trades without quotes. `ReplayClient` does use the argument: the effective value is the argument OR `Config.TradesOnly`.
 ```csharp
-client.Join(["AAPL", "MSFT", "GOOG"])
-client.Join("GE", true)
-client.JoinLobby() //must have a valid 'firehose' subscription
+await client.Join(new string[] { "AAPL", "MSFT", "GOOG" }, null);
+await client.Join("GE", null);
+await client.JoinLobby(null); //must have a valid firehose subscription
 ```
 ---------
-`client.Leave(symbols)` - Leaves the given channels.
-* **Parameter** `symbols` - Optional (default = all channels). A string representing a single ticker symbol (e.g. "AAPL") or an array of ticker symbols (e.g. ["AAPL", "MSFT", "GOOG"]) to leave. If not provided, all subscribed channels will be unsubscribed.
+`await client.Leave(symbols)` - Leaves the given channels.
+* **Parameter** `symbols` - Optional. A string for one ticker (e.g. "AAPL") or a `string[]` (e.g. new string[] { "AAPL", "MSFT", "GOOG" }). `Leave()` with no argument unsubscribes every joined channel. `LeaveLobby()` leaves the firehose. On the equities client, `LeaveFirehose` is the same as `LeaveLobby`.
 ```csharp
-client.Leave(["AAPL", "MSFT", "GOOG"])
-client.Leave("GE")
-client.LeaveLobby()
-client.Leave()
+await client.Leave(new string[] { "AAPL", "MSFT", "GOOG" });
+await client.Leave("GE");
+await client.LeaveLobby();
+await client.Leave();
 ```
 ---------
-`client.Stop()` - Closes the WebSocket, stops the self-healing. Call this to properly dispose of the client.
+`await client.Stop()` - Closes the WebSocket and stops reconnect. Call this to shut the client down.
 
 ## Configuration
 
 ### config.json
-[config.json](https://github.com/intrinio/intrinio-realtime-csharp-sdk/blob/master/IntrinioRealtimeMultiExchange/config.json)
-The application will look for the config file if you don't pass in a config object.
+[config.json](https://github.com/intrinio/intrinio-realtime-csharp-sdk/blob/master/SampleApp/config.json)
+The application will look for the config file if you don't pass in a config object. `BufferSize` must be at least 2048. There is no `OverflowBufferSize` setting. `TradesOnly` controls whether joins request quotes. `Delayed` appends `&delayed=true` to the websocket URL. The options client also sends a `delay: true` header. `Provider.REALTIME` and `Provider.IEX` use the same endpoint.
 ```json
 {
   "EquitiesConfig": {
     "ApiKey": "API_KEY_HERE",
     "NumThreads": 4,
     "Provider": "REALTIME",
+    //"Provider": "IEX",
     //"Provider": "DELAYED_SIP",
     //"Provider": "NASDAQ_BASIC",
     //"Provider": "CBOE_ONE",
     //"Provider": "EQUITIES_EDGE",
     //"Provider": "MANUAL",
     //"IPAddress": "1.2.3.4",
+    "TradesOnly": false,
+    "Delayed": false,
     "BufferSize": 4096,
-    "OverflowBufferSize": 16384,
     "Symbols": [ "AAPL", "MSFT", "TSLA" ]
     //"Symbols": [ "lobby" ],
     //"Symbols": [  ]
@@ -460,9 +465,9 @@ The application will look for the config file if you don't pass in a config obje
     //"Provider": "OPTIONS_EDGE",
     //"Provider": "MANUAL",
     //"IPAddress": "1.2.3.4",
-    "BufferSize": 4096,
-    "OverflowBufferSize": 16384,
+    "TradesOnly": false,
     "Delayed": false,
+    "BufferSize": 4096,
     "Symbols": [ "GOOG__220408C02870000", "MSFT__220408C00315000", "AAPL__220414C00180000", "SPY", "TSLA" ]
     //"Symbols": [ "lobby" ],
     //"Symbols": [  ]
@@ -482,42 +487,43 @@ The application will look for the config file if you don't pass in a config obje
   }
 }
 ```
-To create a config object to pass in instead of the file, do the following.  Don't forget to also set up sirilog configuration as well:
+To create a config object to pass in instead of the file, do the following.  Don't forget to also set up Serilog configuration as well:
 ```csharp
 Log.Logger = new LoggerConfiguration().WriteTo.Console(restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information).CreateLogger();
 Config config = new Config();
-config.Provider = Provider.REALTIME;
+config.Provider = Provider.REALTIME; //same endpoint as Provider.IEX
 config.ApiKey = "";
 config.Symbols = new[] { "AAPL", "MSFT" };
 config.NumThreads = 2;
+config.TradesOnly = false;
+config.Delayed = false;
 config.BufferSize = 2048;
-config.OverflowBufferSize = 4096;
 client = new EquitiesWebSocketClient(onTrade, onQuote, config);
-client.Start();
+await client.Start();
 ```
 
 ## Example Replay Client Usage
-The replay client may be used to replay a specific day's data. It may be used as a drop in replacement since it adheres to the same interface. It is especially useful for testing when the markets are closed and the websocket servers are off for the night. 
-You may have it play at the same rate it did that day, or stream all the events as a continuous stream as fast as it can process through them.
+The equities `ReplayClient` replays one day's data. It implements `IEquitiesWebSocketClient`, so it can stand in for `EquitiesWebSocketClient`. It is useful for testing when the markets are closed and the websocket servers are off for the night. Play at the original pace, or stream events as fast as the client can read them. The options `ReplayClient` implements `IOptionsWebSocketClient` and also takes refresh and unusual-activity callbacks.
 ```csharp
-static void Main(string[] _)
+static async Task Main(string[] _)
 {
-	Client.Log("Starting sample app");
+	Logging.Log(LogLevel.INFORMATION, "Starting sample app");
 	//You can also simulate a trading day by replaying a particular day's data. You can do this with the actual time between events, or without.
 	DateTime yesterday = DateTime.Today - TimeSpan.FromDays(1);
 	replayClient = new ReplayClient(onTrade, onQuote, config, yesterday, true, true, false, String.Empty); //A client to replay a previous day's data
 	timer = new Timer(ReplayTimerCallback, replayClient, 10000, 10000);
-	replayClient.Join(); //Load symbols from your config or config.json
-	//client.Join(new string[] { "AAPL", "GOOG", "MSFT" }, false); //Specify symbols at runtime
+	await replayClient.Start();
+	await replayClient.Join(); //Load symbols from your config or config.json
+	//await replayClient.Join(new string[] { "AAPL", "GOOG", "MSFT" }, false); //ReplayClient applies this flag (OR Config.TradesOnly)
 	Console.CancelKeyPress += new ConsoleCancelEventHandler(Cancel);
 }
 ```
 
 ## Example Candlestick Client Usage
 ```csharp
-static void Main(string[] _)
+static async Task Main(string[] _)
 {
-	Client.Log("Starting sample app");
+	Logging.Log(LogLevel.INFORMATION, "Starting sample app");
 	Action<Trade> onTrade = OnTrade;
 	Action<Quote> onQuote = OnQuote;
 	
@@ -530,9 +536,10 @@ static void Main(string[] _)
 	_candleStickClient.Start();
 	
 	client = new EquitiesWebSocketClient(onTrade, onQuote);
+	await client.Start();
 	timer = new Timer(TimerCallback, client, 10000, 10000);
-	client.Join(); //Load symbols from your config or config.json
-	//client.Join(new string[] { "AAPL", "GOOG", "MSFT" }, false); //Specify symbols at runtime
+	await client.Join(); //Load symbols from your config or config.json
+	//await client.Join(new string[] { "AAPL", "GOOG", "MSFT" }, null); //Specify symbols at runtime. Live clients use Config.TradesOnly.
 			
 	Console.CancelKeyPress += new ConsoleCancelEventHandler(Cancel);
 }
@@ -560,7 +567,6 @@ Utilized the DataCache to compare values across contexts.
 		// _optionsConfig.NumThreads = System.Environment.ProcessorCount;
 		// _optionsConfig.TradesOnly = false;
 		// _optionsConfig.BufferSize = 8192;
-		// _optionsConfig.OverflowBufferSize = 65536;
 		// _optionsConfig.Delayed = false;
 		_optionsConfig = Intrinio.Realtime.Options.Config.LoadConfig();
 		_greekClient = new GreekClient(updateFrequency, OnGreek, _optionsConfig.ApiKey, _dataCache);
@@ -582,8 +588,8 @@ Utilized the DataCache to compare values across contexts.
 		// _equitiesConfig.Symbols = Array.Empty<string>();
 		// _equitiesConfig.NumThreads = System.Environment.ProcessorCount;
 		// _equitiesConfig.TradesOnly = false;
+		// _equitiesConfig.Delayed = false;
 		// _equitiesConfig.BufferSize = 8192;
-		// _equitiesConfig.OverflowBufferSize = 65536;
 		_equitiesConfig = Intrinio.Realtime.Equities.Config.LoadConfig();
 		_equitiesClient = new EquitiesWebSocketClient(OnEquitiesTrade, OnEquitiesQuote, _equitiesConfig, new Intrinio.Realtime.Equities.ISocketPlugIn[]{_dataCache, _greekClient});
 		await _equitiesClient.Start();
@@ -597,7 +603,7 @@ Utilized the DataCache to compare values across contexts.
 ```
 
 ## DataCache
-The DataCache is a local in-memory cache of the most recent event of each event type (ex: last trade) for securities, option contracts, and candlesticks, and other scalar data. To populate it, pass it in to the constructor of a websocket client, and the client will insert the events.
+The DataCache is a local in-memory cache of the most recent event of each event type (ex: last trade) for securities, option contracts, and candlesticks, and other scalar data. To populate it, pass it in the websocket client's plugin list. `IDataCache` implements both equities and options `ISocketPlugIn`. Candlestick clients take it as the `dataCache` argument. The client inserts each event it receives.
 It is thread-safe, but non-transactional - the cache is always updating as it's passed around. You may also hook in to events that fire when a specific type of data is updated, and the event will have the appropriate context and scope of the cache slots changed.
 ```csharp
         //Kitchen sink - let's use everything!
@@ -644,10 +650,9 @@ It is thread-safe, but non-transactional - the cache is always updating as it's 
 		optionsConfig.ApiKey = "API_KEY_HERE";
 		optionsConfig.Symbols = new string[] {"MSFT", "AAPL"};
 		optionsConfig.NumThreads = 4; //Adjust this higher as you subscribe to more channels, or you will fall behind and will drop messages out of your local buffer.
-		optionsConfig.TradesOnly = false; //If true, don't send separate quote events.
-		optionsConfig.BufferSize = 2048; //Primary buffer block quantity.  Adjust higher as you subscribe to more channels.
-		optionsConfig.OverflowBufferSize = 8192; //Overflow buffer block quantity.  Adjust higher as you subscribe to more channels.
-		optionsConfig.Delayed = false; //Used to force to 15minute delayed mode if you have access to realtime but want delayed. 
+		optionsConfig.TradesOnly = false; //If true, joins request trades without quotes.
+		optionsConfig.BufferSize = 2048; //Network queue and each priority queue. Minimum 2048. Raise this as you subscribe to more symbols.
+		optionsConfig.Delayed = false; //Appends &delayed=true when you have realtime access but want the delayed feed. 
 		 
 		//Provide the plugins to feed events to, as well as callbacks for each event type. 
 		_optionsClient = new OptionsWebSocketClient(OnOptionsTrade, OnOptionsQuote, OnOptionsRefresh, OnOptionsUnusualActivity, optionsConfig, optionsPlugins);
@@ -671,9 +676,9 @@ It is thread-safe, but non-transactional - the cache is always updating as it's 
 		equitiesConfig.ApiKey = "API_KEY_HERE";
 		equitiesConfig.Symbols = new string[] {"MSFT", "AAPL"};
 		equitiesConfig.NumThreads = 2; //Adjust this higher as you subscribe to more channels, or you will fall behind and will drop messages out of your local buffer.
-		equitiesConfig.TradesOnly = false; //If true, don't send separate quote events.
-		equitiesConfig.BufferSize = 2048; //Primary buffer block quantity.  Adjust higher as you subscribe to more channels.
-		equitiesConfig.OverflowBufferSize = 4096; //Overflow buffer block quantity.  Adjust higher as you subscribe to more channels.
+		equitiesConfig.TradesOnly = false; //If true, joins request trades without quotes.
+		equitiesConfig.Delayed = false;
+		equitiesConfig.BufferSize = 2048; //Network queue and each priority queue. Minimum 2048. Raise this as you subscribe to more symbols.
 		
 		//Provide the plugins to feed events to, as well as callbacks for each event type.
 		_equitiesClient = new EquitiesWebSocketClient(OnEquitiesTrade, OnEquitiesQuote, equitiesConfig, equitiesPlugins);

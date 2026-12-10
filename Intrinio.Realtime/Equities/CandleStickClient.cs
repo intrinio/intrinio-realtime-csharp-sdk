@@ -12,8 +12,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Runtime.CompilerServices;
 
-public delegate TradeCandleStick FetchHistoricalTradeCandleStick(string symbol, double openTimestamp, double closeTimestamp, IntervalType interval);
-public delegate QuoteCandleStick FetchHistoricalQuoteCandleStick(string symbol, double openTimestamp, double closeTimestamp, QuoteType quoteType, IntervalType interval);
+public delegate TradeCandleStick FetchHistoricalTradeCandleStick(string symbol, double openTimestamp, double closeTimestamp, IntervalType interval, bool useVolumeWeightedAverage);
+public delegate QuoteCandleStick FetchHistoricalQuoteCandleStick(string symbol, double openTimestamp, double closeTimestamp, QuoteType quoteType, IntervalType interval, bool useVolumeWeightedAverage);
 
 public class CandleStickClient : ISocketPlugIn
 {
@@ -31,6 +31,7 @@ public class CandleStickClient : ISocketPlugIn
     private const double FlushBufferSeconds = 30.0;
     private readonly Thread _lostAndFoundThread;
     private readonly Thread _flushThread;
+    private readonly bool _useVolumeWeightedAverage;
     
     private bool UseOnTradeCandleStick { get { return !ReferenceEquals(OnTradeCandleStick, null); } } 
     private bool UseOnQuoteCandleStick { get { return !ReferenceEquals(OnQuoteCandleStick, null); } }
@@ -83,8 +84,9 @@ public class CandleStickClient : ISocketPlugIn
         FetchHistoricalTradeCandleStick getHistoricalTradeCandleStick,
         FetchHistoricalQuoteCandleStick getHistoricalQuoteCandleStick,
         double sourceDelaySeconds,
-        bool useTradeFiltering,
-        IDataCache? dataCache = null)
+        bool useTradeFiltering, 
+        IDataCache? dataCache = null,
+        bool useVolumeWeightedAverage = true)
     {
         _dataCache = dataCache;
         _useDataCache = _dataCache != null;
@@ -103,6 +105,7 @@ public class CandleStickClient : ISocketPlugIn
         _lostAndFound = new Dictionary<string, SymbolBucket>(InitialDictionarySize);
         _lostAndFoundThread = new Thread(new ThreadStart(LostAndFoundFn));
         _flushThread = new Thread(new ThreadStart(FlushFn));
+        _useVolumeWeightedAverage = useVolumeWeightedAverage;
     }
     #endregion //Constructors
     
@@ -216,13 +219,13 @@ public class CandleStickClient : ISocketPlugIn
     private TradeCandleStick CreateNewTradeCandle(Trade trade, double timestamp)
     {
         double start = GetNearestModInterval(timestamp, _interval);
-        TradeCandleStick freshCandle = new TradeCandleStick(trade.Symbol, trade.Size, trade.Price, start, (start + System.Convert.ToDouble((int)_interval)), _interval, timestamp);
+        TradeCandleStick freshCandle = new TradeCandleStick(trade.Symbol, trade.Size, trade.Price, start, (start + System.Convert.ToDouble((int)_interval)), _interval, timestamp, _useVolumeWeightedAverage);
 
         if (UseGetHistoricalTradeCandleStick && UseOnTradeCandleStick)
         {
             try
             {
-                TradeCandleStick historical = GetHistoricalTradeCandleStick(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.Interval);
+                TradeCandleStick historical = GetHistoricalTradeCandleStick(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.Interval, _useVolumeWeightedAverage);
                 if (ReferenceEquals(historical,null))
                     return freshCandle;
                 historical.MarkIncomplete();
@@ -242,13 +245,13 @@ public class CandleStickClient : ISocketPlugIn
 
     private QuoteCandleStick CreateNewQuoteCandle(Quote quote, double timestamp)
     {
-        double start = GetNearestModInterval(timestamp, _interval);
-        QuoteCandleStick freshCandle = new QuoteCandleStick(quote.Symbol, quote.Size, quote.Price, quote.Type, start, (start + System.Convert.ToDouble((int)_interval)), _interval, timestamp);
+        double           start       = GetNearestModInterval(timestamp, _interval);
+        QuoteCandleStick freshCandle = new QuoteCandleStick(quote.Symbol, quote.Size, quote.Price, quote.Type, start, (start + System.Convert.ToDouble((int)_interval)), _interval, timestamp, _useVolumeWeightedAverage);
         if (UseGetHistoricalQuoteCandleStick && UseOnQuoteCandleStick)
         {
             try
             {
-                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.QuoteType, freshCandle.Interval);
+                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(freshCandle.Symbol, freshCandle.OpenTimestamp, freshCandle.CloseTimestamp, freshCandle.QuoteType, freshCandle.Interval, _useVolumeWeightedAverage);
                 if (ReferenceEquals(historical,null))
                     return freshCandle;
                 historical.MarkIncomplete();
@@ -284,7 +287,7 @@ public class CandleStickClient : ISocketPlugIn
                     else
                     {
                         double start = GetNearestModInterval(ts, _interval);
-                        bucket.AskCandleStick = new QuoteCandleStick(ask.Symbol, ask.Size, ask.Price, QuoteType.Ask, start, (start + System.Convert.ToDouble((int)_interval)), _interval, ts);
+                        bucket.AskCandleStick = new QuoteCandleStick(ask.Symbol, ask.Size, ask.Price, QuoteType.Ask, start, (start + System.Convert.ToDouble((int)_interval)), _interval, ts, _useVolumeWeightedAverage);
                     }
                 }       
             }
@@ -313,7 +316,7 @@ public class CandleStickClient : ISocketPlugIn
                     else
                     {
                         double start = GetNearestModInterval(ts, _interval);
-                        bucket.BidCandleStick = new QuoteCandleStick(bid.Symbol, bid.Size, bid.Price, QuoteType.Bid, start, (start + System.Convert.ToDouble((int) _interval)), _interval, ts);
+                        bucket.BidCandleStick = new QuoteCandleStick(bid.Symbol, bid.Size, bid.Price, QuoteType.Bid, start, (start + System.Convert.ToDouble((int) _interval)), _interval, ts, _useVolumeWeightedAverage);
                     }
                 }
             }
@@ -342,7 +345,7 @@ public class CandleStickClient : ISocketPlugIn
                     else
                     {
                         double start = GetNearestModInterval(ts, _interval);
-                        bucket.TradeCandleStick = new TradeCandleStick(trade.Symbol, trade.Size, trade.Price, start, (start + System.Convert.ToDouble((int)_interval)), _interval, ts);
+                        bucket.TradeCandleStick = new TradeCandleStick(trade.Symbol, trade.Size, trade.Price, start, (start + System.Convert.ToDouble((int)_interval)), _interval, ts, _useVolumeWeightedAverage);
                     }
                 }               
             }
@@ -527,7 +530,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                TradeCandleStick historical = GetHistoricalTradeCandleStick.Invoke(bucket.TradeCandleStick.Symbol, bucket.TradeCandleStick.OpenTimestamp, bucket.TradeCandleStick.CloseTimestamp, bucket.TradeCandleStick.Interval);
+                                TradeCandleStick historical = GetHistoricalTradeCandleStick.Invoke(bucket.TradeCandleStick.Symbol, bucket.TradeCandleStick.OpenTimestamp, bucket.TradeCandleStick.CloseTimestamp, bucket.TradeCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.TradeCandleStick.MarkComplete();
@@ -565,7 +568,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.AskCandleStick.Symbol, bucket.AskCandleStick.OpenTimestamp, bucket.AskCandleStick.CloseTimestamp, bucket.AskCandleStick.QuoteType, bucket.AskCandleStick.Interval);
+                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.AskCandleStick.Symbol, bucket.AskCandleStick.OpenTimestamp, bucket.AskCandleStick.CloseTimestamp, bucket.AskCandleStick.QuoteType, bucket.AskCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.AskCandleStick.MarkComplete();
@@ -604,7 +607,7 @@ public class CandleStickClient : ISocketPlugIn
                         {
                             try
                             {
-                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.BidCandleStick.Symbol, bucket.BidCandleStick.OpenTimestamp, bucket.BidCandleStick.CloseTimestamp, bucket.BidCandleStick.QuoteType, bucket.BidCandleStick.Interval);
+                                QuoteCandleStick historical = GetHistoricalQuoteCandleStick.Invoke(bucket.BidCandleStick.Symbol, bucket.BidCandleStick.OpenTimestamp, bucket.BidCandleStick.CloseTimestamp, bucket.BidCandleStick.QuoteType, bucket.BidCandleStick.Interval, _useVolumeWeightedAverage);
                                 if (ReferenceEquals(historical,null))
                                 {
                                     bucket.BidCandleStick.MarkComplete();
